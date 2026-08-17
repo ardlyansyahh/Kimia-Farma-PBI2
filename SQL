@@ -1,0 +1,60 @@
+WITH
+  transaction_location AS (
+    SELECT
+      ft.*,
+      kc.branch_name,
+      kc.kota,
+      kc.provinsi,
+      kc.rating AS rating_cabang
+    FROM
+      `rakamin-kf-analytics-505111.kimia_farma.kf_final_transaction` ft
+    LEFT OUTER JOIN
+      `rakamin-kf-analytics-505111.kimia_farma.kf_kantor_cabang` kc
+      USING (branch_id)
+  ),
+  transaction_details AS (
+    SELECT
+      tl.*,
+      p.product_name,
+      CASE
+        WHEN tl.price <= 50000 THEN '10%'
+        WHEN tl.price > 50000 AND tl.price <= 100000 THEN '15%'
+        WHEN tl.price > 100000 AND tl.price <= 300000 THEN '20%'
+        WHEN tl.price > 300000 AND tl.price <= 500000 THEN '25%'
+        WHEN tl.price > 500000 THEN '30%'
+        END
+        AS persentase_gross_laba,
+      tl.price - (tl.price * tl.discount_percentage) AS nett_sales,
+    FROM
+      transaction_location tl
+    LEFT OUTER JOIN
+      `rakamin-kf-analytics-505111.kimia_farma.kf_product` p
+      USING (product_id)
+  )
+
+SELECT
+  transaction_id,
+  date,
+  branch_id,
+  branch_name,
+  kota,
+  provinsi,
+  rating_cabang,
+  customer_name,
+  product_id,
+  product_name,
+  price AS actual_price,
+  discount_percentage,
+  persentase_gross_laba,
+  nett_sales,
+  CASE
+    WHEN persentase_gross_laba = '10%' THEN ROUND(nett_sales - (price / (1 + 0.1)))
+    WHEN persentase_gross_laba = '15%' THEN ROUND(nett_sales - (price / (1 + 0.15)))
+    WHEN persentase_gross_laba = '20%' THEN ROUND(nett_sales - (price / (1 + 0.2)))
+    WHEN persentase_gross_laba = '25%' THEN ROUND(nett_sales - (price / (1 + 0.25)))
+    WHEN persentase_gross_laba = '30%' THEN ROUND(nett_sales - (price / (1 + 0.3)))
+    END AS nett_profit,
+  rating AS rating_transaksi
+FROM
+  transaction_details
+ORDER BY date
